@@ -17,6 +17,13 @@ const pagesContentPath = getContext<string[]>('twcss-pages-path')
 const componentsContentPath = getContext<string[]>('twcss-components-path')
 const resolvedConfigsCtx = getContext<Array<ResolvedConfig | null>>('twcss-resolved-configs')
 
+/**
+ * Tailwind CSS reads every content entry as a glob, so a file such as `pages/[request-id].vue` may not be matched.
+ * Backslash escapes are lost because Tailwind CSS normalizes `\` to `/`, so wrap each special
+ * character in a single character class instead, e.g. `[request-id]` becomes `[[]request-id]`.
+ */
+const toLiteralGlob = (filePath: string) => filePath.replace(/[[{()*?]/g, '[$&]')
+
 const createInternalContext = async (moduleOptions: ModuleOptions, nuxt = useNuxt()) => {
   const configUpdatedHook: Record<string, string> = {}
   const { meta = { disableHMR: moduleOptions.disableHMR } } = twCtx.tryUse() ?? {}
@@ -82,8 +89,7 @@ const createInternalContext = async (moduleOptions: ModuleOptions, nuxt = useNux
     const pageFiles = pagesContentPath.tryUse()
 
     if (moduleOptions.experimental?.strictScanContentPaths && pageFiles && pageFiles.length) {
-      // replace filenames like [...path].vue with ?...path?.vue because [ and ] are reserved in glob matching
-      if (!isLayer) pagePaths.push(...pageFiles.map(p => p.replaceAll(/\[(\.+)([^.].*)\]/g, '?$1$2?')))
+      if (!isLayer) pagePaths.push(...pageFiles.map(toLiteralGlob))
     }
     // @ts-expect-error pages can be an object
     else if (nuxtOptions.pages !== false && nuxtOptions.pages?.enabled !== false) {
@@ -94,7 +100,7 @@ const createInternalContext = async (moduleOptions: ModuleOptions, nuxt = useNux
     const componentFiles = componentsContentPath.tryUse()
 
     if (moduleOptions.experimental?.strictScanContentPaths && componentFiles && componentFiles.length) {
-      if (!isLayer) componentPaths.push(...componentFiles)
+      if (!isLayer) componentPaths.push(...componentFiles.map(toLiteralGlob))
     }
     else {
       componentPaths.push(
